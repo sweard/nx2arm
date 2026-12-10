@@ -33,8 +33,9 @@ class TheLibrary(unittest.TestCase):
         self.assertEqual(env['NX2A_PACK_DIR'], '/data/library')
 
     def test_the_library_can_come_as_a_path(self):
-        env = runner.porter_env(Path('/data/library'))
-        self.assertEqual(env['NX2A_PACK_DIR'], '/data/library')
+        library = Path('/data/library')
+        env = runner.porter_env(library)
+        self.assertEqual(env['NX2A_PACK_DIR'], str(library))
 
     def test_without_a_library_the_porter_keeps_its_own_default(self):
         self.assertNotIn('NX2A_PACK_DIR', runner.porter_env())
@@ -140,6 +141,7 @@ class Cancel(unittest.TestCase):
     """A port runs the rewriter and a compiler as children of its own, so a cancel has
     to reach the whole group."""
 
+    @unittest.skipUnless(hasattr(os, 'killpg'), 'the Linux launcher signals a POSIX process group')
     def test_a_cancel_stops_the_process_and_its_children(self):
         with tempfile.TemporaryDirectory() as root:
             package = Path(root) / 'porter'
@@ -219,7 +221,7 @@ class TheGameEnvironment(unittest.TestCase):
         self.assertNotIn('LD_LIBRARY_PATH', env)
         self.assertNotIn('LD_PRELOAD', env)
         self.assertNotIn('PYTHONPATH', env)
-        self.assertEqual(env['DM_ROOT'], '/games/game-data')
+        self.assertEqual(env['DM_ROOT'], str(game.path))
         self.assertEqual(env['WAYLAND_DISPLAY'], 'wayland-0')   # the game window comes up on the same screen
         self.assertEqual(env['XDG_RUNTIME_DIR'], '/run/user/1000')
 

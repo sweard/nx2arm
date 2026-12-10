@@ -37,6 +37,10 @@ class OverlayVisibility(unittest.TestCase):
 #include <assert.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#define setenv(key, value, overwrite) _putenv_s(key, value)
+#define unsetenv(key) _putenv_s(key, "")
+#endif
 #include <string.h>
 #include "front.h"
 #include "overlay_layout.h"

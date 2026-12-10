@@ -436,6 +436,7 @@ class TheToolchainBundle(unittest.TestCase):
         self.assertIn('export PATH="$HERE/usr/toolchain/clang/bin:$HERE/usr/toolchain/bin:$PATH"', apprun)
         self.assertIn('export PATH="$HERE/usr/dotnet:$PATH"', apprun)
 
+    @unittest.skipUnless(os.name == 'posix', 'the AppImage layout requires the POSIX execute bit on AppRun')
     def test_minimal_thin_layout_passes_without_toolchain(self):
         """--with-toolchain is opt-in: a complete thin layout (no toolchain bundle)
         passes the layout check, and only the bundled-piece check refuses it."""

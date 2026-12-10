@@ -414,7 +414,7 @@ class TheToolRoot(unittest.TestCase):
         (pkg / 'porter').mkdir()
         (pkg / 'nxnative').mkdir()
         with mock.patch.object(config_store, '__file__', str(fake)):
-            self.assertEqual(config_store.tool_root(), pkg)
+            self.assertEqual(config_store.tool_root(), pkg.resolve())
 
 
 class TheStagedReexecGuard(unittest.TestCase):

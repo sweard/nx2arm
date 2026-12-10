@@ -86,7 +86,10 @@ class Unpack(unittest.TestCase):
         package = Path(root) / 'package.zip'
         with zipfile.ZipFile(package, 'w') as archive:
             for name, data in entries.items():
-                archive.writestr(name, data)
+                # Keep the supplied archive spelling even on hosts where ZipInfo normalizes it.
+                member = zipfile.ZipInfo(name)
+                member.filename = name
+                archive.writestr(member, data)
         return saves._unpack(package, Path(root) / 'out')
 
     def test_a_single_tree_and_its_device_save(self):

@@ -28,7 +28,7 @@ class ConfigWriteTest(unittest.TestCase):
         self.tool = self.tmp / 'tool'
         self.configs = self.tmp / 'configs'
         (self.tool / 'nxnative/dm/android').mkdir(parents=True)
-        (self.tool / 'nxnative/dm/android/gfx.c').write_text('int gfx;\n')
+        (self.tool / 'nxnative/dm/android/gfx.c').write_bytes(b'int gfx;\n')
         self.configs.mkdir()
         self.env = mock.patch.dict(os.environ, {'NX2A_REPO': str(self.tool),
                                                 'NX2A_HOME': str(self.tmp / 'home'),
