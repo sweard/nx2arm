@@ -1,6 +1,14 @@
 #pragma once
 #include "gfx_vk.h"
 
+typedef struct {
+    VkImage image;
+    VkDeviceMemory memory;
+    VkImageView view;
+} frame_image;
+VkResult vk_fg_create_image(frame_image *image, VkExtent2D size, VkFormat format, VkImageUsageFlags usage);
+void vk_fg_destroy_image(frame_image *image);
+
 int vk_lsfg_validate_dll(const void *data, size_t size);
 
 // Poll and record on the present thread. The front end reads availability atomically.

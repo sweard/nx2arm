@@ -480,9 +480,19 @@ Two changes in the tool itself make it run on an ARM64 Linux host:
 - `porter/toolchain.py` finds an NDK that ships with the program (`NX2A_NDK`), and `porter/fetch.py` does not
   fetch adb on an ARM64 Linux host (Google ships platform-tools for Linux as x86-64 only).
 
-The frame generation is not in this line: there is no `lsfg/` tree, no switch and no `--no-lsfg`. The host the app
-builds carries no copyleft component beyond the repository's own code, and the license of the build does not change
-with it. [android/NOTICE.md](../android/NOTICE.md) says what that means for the app.
+### Vela RIFE on Android
+
+The main app can load two RIFE 4.15 Lite graphs for the SM8850 (Snapdragon 8 Elite Gen 5, HTP v81). Ultra Fast uses a 224×128 input and Quality uses 288×160. The model data and Vulkan shaders come from [Vela v0.25.1 / NPU Package 40](https://github.com/zrprod9-cmyk/vela/tree/5de1650db52bcbf283903e8b32f2985752fb5f8c). The Android bridge and stage builder are in [BananaNative](https://github.com/sweard/BananaNative/blob/b23435f27e0dbf4d72a919174248629c753dddc9/scripts/build_vela_android.py).
+
+Prepare a local Android stage with the linked builder. Pass the Vela checkout as `--rife-source`, the compiled v81 Quality graph as `--rife-graph` and the Ultra Fast graph as `--rife-ultra-fast-graph`, alongside the toolchain, provider and runtime inputs used by that builder. Pass the absolute stage directory (containing `jniLibs/arm64-v8a` and `assets/vela/fg/rife`) to the normal main-app build:
+
+```sh
+ORG_GRADLE_PROJECT_velaStage=/absolute/path/to/stage bash packaging/android-apk/build_apk.sh debug --payload-ref HEAD
+```
+
+For a prebuilt game host and an existing data pack, the app shell can also be built from `android/` with `./gradlew :app:assembleDebug -PnoPayload -PvelaStage=/absolute/path/to/stage`. Gradle checks both graph hashes and packages the five shared shaders, the Android bridge and six QNN runtime libraries. A regular build can omit the stage. Rebuild an existing game's Vulkan host with this revision to expose the new choices. A desktop host build can set `QNN_SDK_ROOT` to the matching SDK (tested with 2.47) to enable HTP performance votes during interpolation.
+
+Support for another SoC, such as the Snapdragon 8 Elite or 8 Gen 3, requires graphs compiled for its HTP generation, matching QNN libraries and device validation. The current stage and device gate target SM8850.
 
 ## Testing the physical controller without a controller
 

@@ -62,7 +62,7 @@
 
 - **改名 nx2Arm**：项目的新名字，定位是「安卓 + ARM Linux，设备端原生移植与运行」。
 - **设备端自移植**：选一个游戏文件，点开始移植，后台跑完进库即玩；glibc rootfs 让工具在设备上原生执行，不用 proot，不需要 root。
-- **游戏内菜单**：☰ 或返回键打开宿主绘制的菜单，虚拟手柄、画面选项、状态计数与样式，四个页签；帧生成这一版已移除。
+- **游戏内菜单**：☰ 或返回键打开宿主绘制的菜单，虚拟手柄、画面选项、状态计数与样式，四个页签。「游戏 → 帧生成」可以选择关闭或 LSFG 2×。集成 Vela 的主 App 在骁龙 8 至尊版第五代（SM8850）上还可选 RIFE Ultra Fast（224×128）和 RIFE Quality（288×160）。两个尺寸是模型输入分辨率。[构建说明](docs/DEVELOPMENT_GUIDE.md#vela-rife-on-android)
 - **导出游戏为 APK**：数据包连同宿主打包成可独立安装的游戏，装完不再需要本 App。
 - **ARM Linux 线**：同一个宿主构建成 Linux ELF，启动器（AppImage）一键运行数据包；已在 Droidspaces 容器真机跑通两款游戏。
 
@@ -254,4 +254,4 @@ Switch、NVN 以及这份 README 里出现的游戏名称，是任天堂和各�
 
 本仓库自己拥有并维护的代码 —— 移植器、桌面工具、手机 App、打包、文档，以及本 fork 维护的 nxnative 引擎树 —— 是 GPL-3.0-or-later：[LICENSE](LICENSE)。[NOTICE.md](NOTICE.md) 说明这些条款覆盖什么、各项的版权归谁、以及本仓库延续了哪些上游代码。树里的第三方代码保留各自的许可，每个组件都列在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-手机 App 的这一构建不含帧生成；它用到的第三方组件都是宽松许可的，每一项的许可文本都在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 里。这对 App 意味着什么，见 [android/NOTICE.md](android/NOTICE.md)。
+手机 App 使用的第三方组件见[第三方声明](THIRD_PARTY_NOTICES.md)和 [Android 组件说明](android/NOTICE.md)。

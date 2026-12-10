@@ -139,12 +139,12 @@ int main(void) {
         }
         const int target = 10;   // the Game tab's frame-generation target row (OVM_FG_TARGET)
         float slot = ov_menu_scroll_slot(1, ov_menu_scroll_limit(1), target), r[4];
-        assert(ov_menu_fg_choice(ov_menu_item(1, target)));
+        assert(ov_menu_fg_choices(ov_menu_item(1, target)) == 2);
         ov_menu_rowrect(p, slot, r);
-        float end = r[0] + r[2] - r[3] * 0.15f, width = ov_menu_fg_choice_width(r);
-        assert(ov_menu_fg_choice_at(end - 1.5f * width, p, slot) == 0);
-        assert(ov_menu_fg_choice_at(end - 0.5f * width, p, slot) == 1);
-        assert(ov_menu_fg_choice_at(r[0], p, slot) == -1);
+        float end = r[0] + r[2] - r[3] * 0.15f, width = ov_menu_fg_choice_width(r, 2);
+        assert(ov_menu_fg_choice_at(OVM_FG_TARGET, end - 1.5f * width, r[1], p, slot) == 0);
+        assert(ov_menu_fg_choice_at(OVM_FG_TARGET, end - 0.5f * width, r[1], p, slot) == 1);
+        assert(ov_menu_fg_choice_at(OVM_FG_TARGET, r[0], r[1], p, slot) == -1);
         for (int axis = 0; axis < 2; axis++) for (int i = -10; i <= 110; i++) {
             float extent = screens[s][axis], half = H * 0.12f;
             float pos = ov_drag_pos(extent * i / 100, half, extent, step);

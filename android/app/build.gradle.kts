@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 // The phone app: nx2android's porter, running on the phone itself.
 //
 // The app is a shell: it unpacks the environment (the rootfs from the nixport payload, the toolchain and the
@@ -20,6 +22,36 @@ val assetsDir = rootProject.layout.projectDirectory.dir("../packaging/android-ap
 // Android linker looks a bare name up in LD_LIBRARY_PATH, in the caller's DT_RUNPATH and in the namespace's
 // default library paths — the app's native library folder is the only one of those the app controls.
 val jniLibsDir = rootProject.layout.projectDirectory.dir("../packaging/android-apk/.cache/jniLibs")
+
+// An optional Vela stage produced by BananaNative's build_vela_android.py. Select only frame generation.
+val velaOutput = layout.buildDirectory.dir("generated/velaFg")
+val velaStage = providers.gradleProperty("velaStage").orNull?.let { file(it) }
+val stageVelaFg = velaStage?.let { stage ->
+    val abi = "jniLibs/arm64-v8a/"
+    val fg = "assets/vela/fg/rife/"
+    val libraries = listOf("banana_vela", "QnnHtp", "QnnSystem", "QnnHtpV81", "QnnHtpV81Stub",
+        "QnnHtpV81Skel", "QairtHtpV81Skel").map { abi + "lib" + it + ".so" }
+    val graphs = mapOf(
+        "rife415_lite_224x128_pyr_gs16_b23.bin" to "af7ba127bdb99ad3cd2c2ef9e8f3d7c4c5aa25534ff78838422f96dce12cb002",
+        "rife415_lite_288x160_pyr_gs16_b23.bin" to "860048601760ffb329f37e7cd37c3ee028cdc53fc79796beeb6aa460bb24b071",
+    )
+    val shaders = listOf("pack_rife.spv", "decode_rife.spv", "pack_mlfi_qrgb.spv", "decode_mlfi_s1.spv", "warp_mlfi.spv")
+    val entries = libraries + (graphs.keys + shaders).map { fg + it }
+    for (name in entries) {
+        require(stage.resolve(name).isFile && stage.resolve(name).length() > 0) { "Incomplete Vela stage: $name" }
+    }
+    tasks.register<Sync>("stageVelaFg") {
+        from(stage) { include(entries) }
+        inputs.property("v81GraphHashes", graphs)
+        doFirst {
+            for ((name, expected) in graphs) {
+                val digest = MessageDigest.getInstance("SHA-256").digest(stage.resolve(fg + name).readBytes())
+                require(digest.joinToString("") { "%02x".format(it) } == expected) { "Unexpected Package 40 HTP v81 graph: $name" }
+            }
+        }
+        into(velaOutput)
+    }
+}
 
 // The app's own signing key: a keystore of the project's, so that every build of the app (this machine, CI, the
 // release) carries the same signature and installs over the one before it. Android refuses an update whose
@@ -124,6 +156,10 @@ android {
             }
             // The Vulkan driver loader, in the app's own native library folder: the host dlopens it by name and
             // that folder is where the linker looks (jniLibs.useLegacyPackaging keeps it extracted there).
+            if (stageVelaFg != null) {
+                assets.directories.add(velaOutput.map { it.dir("assets") }.get().asFile.absolutePath)
+                jniLibs.directories.add(velaOutput.map { it.dir("jniLibs") }.get().asFile.absolutePath)
+            }
             if (jniLibsDir.asFile.exists()) {
                 jniLibs.srcDir(jniLibsDir.asFile.absolutePath)
             }
@@ -271,4 +307,8 @@ tasks.named("check") { dependsOn(checkArchitectureBoundaries) }
 // merge task waits for the copy itself, so the list is in the APK whatever the task graph looks like.
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
     dependsOn(copyGameList)
+}
+
+if (stageVelaFg != null) {
+    tasks.named("preBuild").configure { dependsOn(stageVelaFg) }
 }

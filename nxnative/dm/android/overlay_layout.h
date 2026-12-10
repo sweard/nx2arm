@@ -3,6 +3,7 @@
 // or the right edge: a thumb reaches as far from the edge on any width) and y of the window's height down; its size is in window heights (round controls stay round)
 #pragma once
 #include <math.h>
+#include "framegen.h"
 #include <stdlib.h>
 #include "dm_input.h"
 // The overlay's UI language (implemented in front_android.c: DM_UI_LANG=zh|en, else device locale).
@@ -354,7 +355,11 @@ static inline int ov_menu_item(int tab, int row) {
 // their live values and the toggle draws it again); bit 31 is never set (a negative state reads as "no menu", which is how a closed one is named). Bit 16: the text entry's panel instead (its edit
 // count below); bit 17: the layout editor (OVE_ST_* below); bit 18: the save picker (OVS_ST)
 #define OVM_TAB_BIT2 24   // dm_menu_state's tab third bit (bits 8 and 19 are the first two): both fronts pack it and the presenter decodes it
-#define OVM_FRAMEGEN_BIT 25
+#ifdef DM_VELA_PLAY
+int dm_framegen_backend(void);
+int dm_framegen_modes(void);   // one bit per supported selection, including Off
+#endif
+#define OVM_FRAMEGEN_BIT 25   // in the main App this bit tracks RIFE Ultra Fast availability
 #define OVM_FG_AVAILABLE_BIT 26
 #define OVM_FG_UNCAPPED_BIT 27
 #define OVT_ST 0x10000   // the mode bits of dm_menu_state, one each: OVT_ST the text entry, OVE_ST the layout editor, OVS_ST the save picker (tests/test_menu_bits.py)
@@ -417,13 +422,42 @@ static inline int ov_menu_scroll_drag(int tab, int start, float delta_rows) {
     return value < 0 ? 0 : value > limit ? limit : value;
 }
 static inline int ov_menu_tab_at(float x, const float p[4]) { float r[4]; ov_menu_rowrect(p, 0, r); int t = (int)((x - r[0]) / (r[2] / OVM_TABS)); return t < 0 ? 0 : t >= OVM_TABS ? OVM_TABS - 1 : t; }
-static inline int ov_menu_fg_choice(int item) { return item == OVM_FG_TARGET; }
-static inline float ov_menu_fg_choice_width(const float row[4]) { return row[2] * 0.30f; }
-static inline int ov_menu_fg_choice_at(float x, const float panel[4], float index) {
+static inline int ov_menu_fg_choices(int item) {
+#ifdef DM_VELA_PLAY
+    if (item == OVM_FRAMEGEN) return FG_MODE_COUNT;
+#endif
+    return item == OVM_FG_TARGET ? 2 : 0;
+}
+static inline float ov_menu_fg_choice_width(const float row[4], int choices) { return row[2] * 0.60f / choices; }
+#ifdef DM_VELA_PLAY
+// Off and LSFG share the top line with the label. Each RIFE model gets half of the bottom line.
+static inline void ov_menu_backend_rect(const float row[4], int choice, float box[4]) {
+    float span = row[2] - row[3] * .30f;
+    box[2] = span * (fg_is_npu(choice) ? .5f : .25f);
+    box[0] = row[0] + row[2] - row[3] * .15f - (2 - choice % 2) * box[2];
+    box[1] = row[1] + row[3] * (fg_is_npu(choice) ? .52f : .06f);
+    box[3] = row[3] * .42f;
+}
+#endif
+static inline int ov_menu_fg_choice_at(int item, float x, float y, const float panel[4], float index) {
+    int choices = ov_menu_fg_choices(item);
+    if (!choices) return -1;
     float row[4]; ov_menu_rowrect(panel, index, row);
-    float end = row[0] + row[2] - row[3] * 0.15f, width = ov_menu_fg_choice_width(row);
-    if (x < end - 2 * width || x >= end) return -1;
-    return x >= end - width;
+#ifdef DM_VELA_PLAY
+    if (item == OVM_FRAMEGEN) {
+        for (int i = 0; i < choices; i++) {
+            float box[4]; ov_menu_backend_rect(row, i, box);
+            if (x >= box[0] && x < box[0] + box[2] && y >= box[1] && y < box[1] + box[3]) return i;
+        }
+        return -1;
+    }
+#else
+    (void)y;
+#endif
+    float end = row[0] + row[2] - row[3] * 0.15f, width = ov_menu_fg_choice_width(row, choices);
+    for (int i = 0; i < choices; i++)
+        if (x >= end - (choices - i) * width && x < end - (choices - i - 1) * width) return i;
+    return -1;
 }
 // the Opacity slider's track in its row (x, y of its left end's centre line, width): the right part of the row, room for the value after it
 static inline void ov_menu_track(const float p[4], float row, float t[3]) { float r[4]; ov_menu_rowrect(p, row, r); t[0] = r[0] + r[2] * 0.40f; t[1] = r[1] + r[3] / 2; t[2] = r[2] * 0.44f; }

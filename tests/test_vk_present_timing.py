@@ -15,6 +15,50 @@ SOURCE = Path(__file__).resolve().parents[1] / 'nxnative/dm/android/gfx_vk_prese
 
 
 class PresentTiming(unittest.TestCase):
+    def test_lsfg_internal_display_without_driver_clock(self):
+        src = (SOURCE.parent / 'gfx_vk_lsfg.c').read_text()
+        code = r'''
+#include <vulkan/vulkan_core.h>
+#include <assert.h>
+#include <stdatomic.h>
+static struct {
+    VkPhysicalDeviceProperties props;
+    int has_dtiming, has_robust2, has_storage_image_extended_formats, has_storage_image_write_without_format;
+} V;
+static _Atomic int available;
+static int external, formats_ok = 1;
+int dm_external_active(void) { return external; }
+static const VkFormat work_format = VK_FORMAT_R8G8B8A8_UNORM, flow_format = VK_FORMAT_R16_SFLOAT, vector_format = VK_FORMAT_R16G16_SFLOAT;
+static int format_supports(VkFormat format, VkFormatFeatureFlags features) { return formats_ok; }
+''' + csrc.function(src, 'static int supported(void)') + csrc.function(src, 'int vk_lsfg_available(void)') + r'''
+int main(void) {
+    V.props.limits = (VkPhysicalDeviceLimits){.maxComputeWorkGroupInvocations=1024, .maxComputeWorkGroupSize={32,32,1}};
+    V.has_robust2 = V.has_storage_image_extended_formats = V.has_storage_image_write_without_format = 1;
+    available = supported();  // A validated DLL on a device without GOOGLE_display_timing.
+#ifdef DM_VELA_PLAY
+    assert(vk_lsfg_available());
+    external = 1; assert(!vk_lsfg_available());
+    external = 0; assert(vk_lsfg_available());  // Resume without importing the DLL again.
+#else
+    assert(!vk_lsfg_available());
+#endif
+    V.has_dtiming = 1; available = supported(); external = 1; assert(vk_lsfg_available());
+    available = 0; assert(!vk_lsfg_available());
+    formats_ok = 0; assert(!supported()); formats_ok = 1;
+    V.has_robust2 = 0; assert(!supported());
+}
+'''
+        cc = shutil.which('cc') or shutil.which('clang')
+        if not cc: self.skipTest('a C compiler is required')
+        with tempfile.TemporaryDirectory() as tmp:
+            c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
+            c.write_text(code)
+            inc = SOURCE.parent.parent / 'third_party/vulkan-headers/include'
+            for flags in ([], ['-DDM_VELA_PLAY']):
+                result = compile_cached(cc, ['-std=c11', '-I', str(inc), *flags], c, exe)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                subprocess.run([str(exe)], check=True)
+
     def test_sgsr_on_alternating_presents(self):
         src = SOURCE.read_text(encoding='utf-8')
         # Use the presenter's actual source selection, SGSR decision, log and shader constants.
@@ -40,12 +84,13 @@ static VkImage vk_lsfg_record(int cb, VkImage source, int generated, VkImageView
     return generated ? 3 : 0;
 }
 ''' + csrc.between(src, 'typedef struct { float vp[4]', 'static int sr_on(') + r'''
-static void present(int generated, int bottom_up) {
+static void present(int generated, int bottom_up, int npu) {
     vkimg_t image = {640, 400, 1, 1, 1, 1}, *im = &image;
     int cx = 32, cy = 40, cw = 400, ch = 200, dw = 800, dh = 400, dx = 0, dy = 0;
     VkOffset3D offsets[2] = {{cx, bottom_up ? cy + ch : cy, 0}, {cx+cw, bottom_up ? cy : cy+ch, 1}};
+    VkImage midpoint = npu && generated ? 3 : 0; VkImageView midpoint_view = npu && generated ? 2 : 0;
     int capture = generated, cb = 0, k = 0, ticket = 1; double period = 1.0/30;
-''' + csrc.between(src, '    VkImage source = im->img;', "    // the picture's area: the window") + csrc.between(
+''' + csrc.between(src, '    VkImage source = im->img;', '    int external = dm_external_active();') + csrc.between(
             src, '    int sr = ', '    VkImageLayout lay;') + r'''
     assert(sr && selected == (generated ? 2 : 1));
     assert(source == (generated ? 3 : 1)); (void)period; (void)ticket;
@@ -54,12 +99,12 @@ static void present(int generated, int bottom_up) {
     assert(pc.vp[0] == 1.f / pc.vp[2] && pc.vp[1] == 1.f / pc.vp[3]);
     assert(pc.uv[0] == (generated ? 0 : cx / 640.f) && pc.uv[1] == (generated ? 0 : cy / 400.f));
     assert(pc.uv[2] == (generated ? 1 : (cx+cw) / 640.f) && pc.uv[3] == (generated ? 1 : (cy+ch) / 400.f));
-    assert(pc.flip == (!generated && bottom_up) && pc.sharp == sharpness / 100.f);
+    assert(pc.flip == (bottom_up && (!generated || npu)) && pc.sharp == sharpness / 100.f);
 }
 int main(void) {
-    for (int i = 0; i < 16; ++i) present(i % 2, (i / 2) % 2);
+    for (int i = 0; i < 16; ++i) present(i % 2, (i / 2) % 2, (i / 4) % 2);
     assert(logs == 1);
-    sharpness = 75; present(1, 1); present(0, 1); assert(logs == 2);
+    sharpness = 75; present(1, 1, 1); present(0, 1, 0); assert(logs == 2);
 }
 '''
         cc = shutil.which('cc') or shutil.which('clang')
@@ -99,11 +144,17 @@ static uint64_t platform_refresh = 16666667;
 static int refresh_queries, external;
 static double window_vote, real_period;
 static int g_pace_on = 1, held, menu = -1, captures, followups, histories, forgets, goal, usable_rate, fail_setup;
+#define DM_VELA_PLAY 1
+#include "framegen.h"
+static int present_backend, window_format, npu_available, npu_accepts = 1;
+static int vk_vela_modes(void) { return npu_available; }
+static int vk_vela_accepts(vkimg_t *im, int format) { (void)im; (void)format; return npu_accepts; }
+static void vk_vela_power(int on) { (void)on; }
 static _Atomic int g_set_framegen = 1;
 static int available;
 static int vk_lsfg_available(void) { return available; }
 uint8_t *dm_fps_state;
-''' + csrc.function(front, 'int dm_framegen_enabled(void)') + csrc.between(src, 'enum { PRESENT_REAL, PRESENT_CAPTURE', 'static enum present_result present_window(') + cadence + r'''
+''' + csrc.function(front, 'int dm_framegen_modes(void)') + csrc.function(front, 'int dm_framegen_backend(void)') + csrc.function(front, 'int dm_framegen_enabled(void)') + csrc.between(src, 'enum { PRESENT_REAL, PRESENT_CAPTURE', 'static enum present_result present_window(') + cadence + r'''
 static framegen_cadence g_fg_cadence;
 static enum framegen_outcome last_outcome;
 static uint64_t mono_ns(void) { return 1; }
@@ -118,7 +169,7 @@ static int vk_lsfg_poll(uint64_t n) { (void)n; return 0; }
 static int dm_pacing_window_game_rate(void) { return 0; }
 int nvn_game_fps(void) { return 30; }
 static void window_rate(double p, uint64_t n) { window_vote = p; (void)n; }
-static void vk_lsfg_forget(void) { forgets++; }
+static void framegen_forget(void) { forgets++; }
 static int swap_make(void) { return 1; }
 static void log_framegen_rate(uint64_t n, enum framegen_outcome outcome, uint64_t refresh, uint64_t pair) {
     g_fg_sample_ns = n; last_outcome = outcome; (void)refresh; (void)pair;
@@ -145,7 +196,17 @@ int main(void) {
     run_frames(); assert(captures == 0 && histories == 0 && usable_rate == 0 && real_period == 1.0/30);
     assert(fabs(window_vote - 1.0/30) < 1e-9);  // Missing DLL retains ordinary presentation pacing.
     assert(!refresh_queries);
+    npu_available = (1 << FG_RIFE_ULTRA_FAST) | (1 << FG_RIFE_QUALITY);
+    for (int mode = FG_RIFE_ULTRA_FAST; mode <= FG_RIFE_QUALITY; mode++) {
+        g_set_framegen = mode;
+        run_frames(); assert(present_backend == mode && captures > 0 && captures == followups && usable_rate == 60);
+    }
+    npu_accepts = 0; run_frames(); assert(!captures && !usable_rate);
+    g_set_framegen = FG_LSFG; npu_available = 0;
     available = 1; run_frames(); assert(captures > 0 && captures == followups && refresh_queries > 0); // extension with no feedback
+    V.has_dtiming = 0; run_frames(); assert(captures > 0 && followups == captures);
+    external = 1; run_frames(); assert(!captures && !usable_rate);
+    external = 0; V.has_dtiming = 1; run_frames();
     refresh_queries = 0;
     assert(fabs(window_vote - 1.0/60) < 1e-9);
     available = 0; run_frames(); assert(captures == 0 && histories == 0 && usable_rate == 0);
@@ -208,7 +269,7 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a_fg_no_timing_') as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness, encoding='utf-8')
-            result = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror'], c, exe, post=('-lm',))
+            result = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-I', str(SOURCE.parent)], c, exe, post=('-lm',))
             self.assertEqual(result.returncode, 0, result.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

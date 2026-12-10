@@ -12,7 +12,7 @@ The app is distributed under GPL-3.0-or-later, because that is the license of
 the project's own code (see the repository's [LICENSE](../LICENSE)).
 
 The app's native host carries no copyleft component beyond this repository's
-own code: the frame-generation pass is MIT-licensed, so the host is still
+own code: the LSFG pass is MIT-licensed, so the host is still
 covered by the repository's license alone. The third-party components the host
 does use are permissive, and each one is listed in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) with its license text beside
@@ -35,6 +35,8 @@ text at `nxnative/dm/android/gfx_vk_lsfg-LICENSE.txt`.
 
 ## Lossless Scaling's `Lossless.dll`
 
-The frame generation is not in this build, so nothing reads that file at run
-time. It was proprietary and is not in this repository, not in any bundle and
-not in the APK.
+Players can import their own Lossless Scaling DLL for LSFG. The repository and the standard APK omit this proprietary file.
+
+## Optional Vela stage
+
+A developer can supply a local stage containing the Vela RIFE shaders and compiled graphs, the BananaNative Android bridge and the matching Qualcomm QNN runtime. See the [build instructions and source revisions](../docs/DEVELOPMENT_GUIDE.md#vela-rife-on-android).

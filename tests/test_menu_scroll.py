@@ -33,6 +33,11 @@ class MenuScroll(unittest.TestCase):
 #include "pixel_font.h"
 static uint8_t *font;
 static int chinese;
+#ifdef DM_VELA_PLAY
+static int backend;
+int dm_framegen_backend(void) { return backend; }
+int dm_framegen_modes(void) { return (1 << FG_MODE_COUNT) - 1; }
+#endif
 int dm_ui_zh(void) { return chinese; }
 int dm_fps_opts(void) { return FPSO_DEFAULT; }
 const uint8_t *dm_overlay_font(void) { return font; }
@@ -92,6 +97,22 @@ int main(int argc,char **argv) {
             assert(memcmp(fixed,pixels,(size_t)top*w*4)==0); // partial rows and scrollbar never cover the tabs
             assert(memcmp(fixed+(size_t)bottom*w*4,pixels+(size_t)bottom*w*4,(size_t)(h-bottom)*w*4)==0); // Resume stays fixed
         }
+#ifdef DM_VELA_PLAY
+        for (backend=FG_OFF; backend<FG_MODE_COUNT; backend++) {
+            memset(pixels,0,(size_t)w*h*4); ov_menu_panel(&cv,state,5*OVM_SCROLL_UNITS);
+            float row[4], box[4], panel[4]={0,0,w,h};
+            assert(ov_menu_scroll_rowrect(panel,1,5,ov_menu_body_row(1,8),row));
+            ov_menu_backend_rect(row,backend,box);
+            int label_ink=0, selected_bg=0;
+            for (int yy=(int)ceilf(box[1]); yy<(int)(box[1]+box[3]); yy++)
+                for (int xx=(int)ceilf(box[0]); xx<(int)(box[0]+box[2]); xx++) {
+                    const uint8_t *px=pixels+4*((size_t)yy*w+xx);
+                    label_ink+=memcmp(px,C_WHITE,4)==0;
+                    selected_bg+=memcmp(px,C_ACCENT,4)==0;
+                }
+            assert(label_ink && selected_bg);
+        }
+#endif
         free(fixed);free(pixels);
     }
     free(font);return 0;
@@ -102,11 +123,13 @@ int main(int argc,char **argv) {
             (tmp/'android_profile.h').write_text(android_profile.header(None))
             src, exe = tmp/'raster.c', tmp/'raster'
             src.write_text(code, encoding='utf-8')
-            build = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-I'+str(tmp), '-I'+str(DM/'android'), '-I'+str(DM/'host')], src, exe, post=('-lm',))
-            self.assertEqual(build.returncode, 0, build.stderr)
-            font = DM/'third_party/fusion-pixel-font/fusion-pixel-12px-proportional-zh_tw.nxpf'
-            result = subprocess.run([str(exe), str(font)], capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            for variant in ([], ['-DDM_VELA_PLAY']):
+                with self.subTest(variant=variant):
+                    build = compile_cached(cc, [*variant, '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-I'+str(tmp), '-I'+str(DM/'android'), '-I'+str(DM/'host')], src, exe, post=('-lm',))
+                    self.assertEqual(build.returncode, 0, build.stderr)
+                    font = DM/'third_party/fusion-pixel-font/fusion-pixel-12px-proportional-zh_tw.nxpf'
+                    result = subprocess.run([str(exe), str(font)], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_swipes_do_not_activate_rows_and_controller_reveals_selection(self):
         cc = shutil.which('cc')
@@ -114,6 +137,8 @@ int main(int argc,char **argv) {
             self.skipTest('a C compiler is required')
         front = (DM / 'android/front_android.c').read_text(encoding='utf-8')
         state = csrc.between(front, 'static _Atomic int g_menu_hi', 'static _Atomic int g_tx_ver')   # carries dm_menu_exit_armed with it
+        mode_api = ''.join(csrc.function(front, name) for name in (
+            'int dm_framegen_modes(', 'int dm_framegen_backend(', 'static void menu_set_fg_choice(', 'static void menu_step_fg('))
         code = r'''
 #include <assert.h>
 #include <stdatomic.h>
@@ -134,6 +159,12 @@ enum { AMOTION_EVENT_ACTION_DOWN, AMOTION_EVENT_ACTION_UP, AMOTION_EVENT_ACTION_
 #define AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT 8
 typedef struct { int32_t id; float x, y; } dm_front_pointer;   // front_input.h's pointer (jni.h is not on the host include path)
 static _Atomic int g_edit, g_set_sharp, g_sp_on, g_set_opacity = 60, g_set_fg_target = 60, g_set_display;
+#ifdef DM_VELA_PLAY
+static _Atomic int g_set_framegen, g_fps_ver;
+static int has_dll, vela_modes;
+static int vk_lsfg_available(void) { return has_dll; }
+static int vk_vela_modes(void) { return vela_modes; }
+#endif
 static void menu_display(int v) { atomic_store(&g_set_display, v); }
 static int actions, last_action = -1;
 static void dm_overlay_redraw(void) {}
@@ -144,7 +175,7 @@ static void menu_do(int item) { actions++; last_action=item; }
 static void menu_close(void) {}
 static void ed_key(uint64_t bit) { (void)bit; }
 static void sp_key(uint64_t bit) { (void)bit; }
-''' + state + csrc.between(front, 'struct dm_front_input {', '};') + '};\n' + csrc.function(front, 'static void menu_sharp(') + csrc.function(front, 'static void menu_opacity(') + next(line for line in front.splitlines(True) if line.startswith('static void menu_tab(int t)')) + csrc.function(front, 'static void menu_set_fg_choice(') + csrc.function(front, 'static void menu_touch(') + csrc.function(front, 'static void menu_key(') + r'''
+''' + state + csrc.between(front, 'struct dm_front_input {', '};') + '};\n' + csrc.function(front, 'static void menu_sharp(') + csrc.function(front, 'static void menu_opacity(') + next(line for line in front.splitlines(True) if line.startswith('static void menu_tab(int t)')) + '\n#ifdef DM_VELA_PLAY\n' + mode_api + '#else\n' + csrc.function(front, 'static void menu_set_fg_choice(') + '#endif\n' + csrc.function(front, 'static void menu_touch(') + csrc.function(front, 'static void menu_key(') + r'''
 static struct dm_front_input fin;
 static void touch(int action, float x, float y, float W, float H) {
     fin.action = action; fin.action_pointer = 0; fin.pointers = 1;
@@ -192,9 +223,33 @@ int main(void) {
         touch(AMOTION_EVENT_ACTION_UP,x,y-2.3f*rh,W,H);
         assert(atomic_load(&g_menu_scroll)>=2*OVM_SCROLL_UNITS && atomic_load(&g_menu_scroll)<=23*OVM_SCROLL_UNITS/10 && actions==0); // no accidental row activation on swipe (about two rows of scroll, unsnapped)
         atomic_store(&g_menu_scroll,5*OVM_SCROLL_UNITS);   // the Game tab carries the frame-generation rows now: scroll them into view
+#ifdef DM_VELA_PLAY
+        int fg_row = ov_menu_body_row(1, 8);
+        assert(ov_menu_item(1,fg_row) == OVM_FRAMEGEN && ov_menu_scroll_rowrect(p,1,5,fg_row,r));
+        for (int mask=0; mask<8; mask++) {   // the DLL and each RIFE model can be present independently
+            has_dll=mask&1; vela_modes=(mask<<1)&((1<<FG_RIFE_ULTRA_FAST)|(1<<FG_RIFE_QUALITY)); g_set_framegen=FG_OFF;
+            assert(dm_framegen_modes()==(1|(mask<<1)));
+            int expected=FG_OFF;
+            for (int choice=FG_OFF; choice<FG_MODE_COUNT; choice++) {
+                float box[4]; ov_menu_backend_rect(r,choice,box);
+                x=box[0]+box[2]/2; y=box[1]+box[3]/2;
+                assert((choice<FG_RIFE_ULTRA_FAST)==(y<r[1]+r[3]/2));
+                touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H); touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
+                if (dm_framegen_modes() & (1 << choice)) expected=choice;
+                assert(dm_framegen_backend()==expected && g_set_framegen==expected);
+            }
+            atomic_store(&g_menu_hi,fg_row);
+            menu_key(DM_BTN_RIGHT); assert(dm_framegen_backend()==FG_OFF);
+            menu_key(DM_BTN_LEFT); assert(dm_framegen_backend()==expected);
+        }
+        vela_modes=1<<FG_RIFE_ULTRA_FAST;
+        assert(dm_framegen_backend()==FG_OFF && g_set_framegen==FG_RIFE_QUALITY);
+        vela_modes|=1<<FG_RIFE_QUALITY;
+        assert(dm_framegen_backend()==FG_RIFE_QUALITY);
+#endif
         int goal_row = ov_menu_body_row(1, 9);
         assert(ov_menu_item(1,goal_row)==OVM_FG_TARGET && ov_menu_scroll_rowrect(p,1,5,goal_row,r));
-        x=r[0]+r[2]-r[3]*.15f-ov_menu_fg_choice_width(r)*.5f; y=r[1]+r[3]/2;
+        x=r[0]+r[2]-r[3]*.15f-ov_menu_fg_choice_width(r, 2)*.5f; y=r[1]+r[3]/2;
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H); touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
         assert(atomic_load(&g_set_fg_target)==0 && actions==0);
         atomic_store(&g_menu_hi,goal_row); menu_key(DM_BTN_LEFT);
@@ -274,7 +329,9 @@ int main(void) {
             (tmp / 'android_profile.h').write_text(android_profile.header(None))
             src, exe = tmp / 'check.c', tmp / 'check'
             src.write_text(code, encoding='utf-8')
-            build = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-I'+str(tmp), '-I'+str(DM/'android'), '-I'+str(DM/'host')], src, exe, post=('-lm',))
-            self.assertEqual(build.returncode, 0, build.stderr)
-            run = subprocess.run([str(exe)], capture_output=True, text=True)
-            self.assertEqual(run.returncode, 0, run.stderr)
+            for variant in ([], ['-DDM_VELA_PLAY']):
+                with self.subTest(variant=variant):
+                    build = compile_cached(cc, [*variant, '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-I'+str(tmp), '-I'+str(DM/'android'), '-I'+str(DM/'host')], src, exe, post=('-lm',))
+                    self.assertEqual(build.returncode, 0, build.stderr)
+                    run = subprocess.run([str(exe)], capture_output=True, text=True)
+                    self.assertEqual(run.returncode, 0, run.stderr)

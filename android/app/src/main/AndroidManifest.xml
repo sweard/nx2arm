@@ -35,6 +35,9 @@
         android:supportsRtl="true"
         android:appCategory="game"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- Optional FastRPC transport for the SM8850 Vela stage. -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+
 
         <!-- The game mode (Android 12+): the system tells the app which mode it is in (performance,
              standard), and this app handles the performance mode itself — the host's pacing policy lets

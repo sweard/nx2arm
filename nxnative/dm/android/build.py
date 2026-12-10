@@ -174,6 +174,9 @@ FF_LIBS, FF_CFLAGS = [], []   # linux only, filled by port_files() when libavcod
 # entry is what a NativeActivity APK runs; the app's :play process drives the core's plain-data inputs through
 # the adapter jni_android.c instead). The player's own front is gone with this line's convergence, along with
 # its lsfg/ chain; the frame-generation pass now comes from the shared dm/android sources (gfx_vk_lsfg.c).
+# With --play --lib, the final libdmhost.so is the standalone link.
+vela_play = a.play and not a.lib and not DM_LINUX and a.gfx == 'vk'
+
 def port_files():
     if DM_LINUX:
         # The Linux front (dm/linux/: the headless front, the audio and movie stand-ins),
@@ -205,6 +208,7 @@ def port_files():
         return out
     out = []
     for p in srcs('android/compat/*.c', 'android/*.c'):
+        if p.name in ('vela_framegen.c', 'vela_power.c') and not vela_play: continue
         if p.name == 'gfx_null.c' and a.gfx != 'null': continue   # one graphics backend
         if (p.name.startswith('gfx_vk') or p.name == 'gl_android.c') and a.gfx != 'vk': continue   # GLES presents through Vulkan and is not part of a null NVN tool
         if p.name in ('jni_android.c',): continue   # jni_android.c goes into --play's link (its list below)
@@ -213,6 +217,10 @@ def port_files():
 
 INC = ['-include', str(DM / 'android/compat/include/darwin_compat.h'), '-include', str(DM / 'android/dm_settings.h'), f'-I{DM / "android/compat/include"}', f'-I{DM / "host"}', f'-I{DM / "gfx/nvn"}', f'-I{DM / "gfx/tex"}', f'-I{DM / "gfx/nvn/include"}', f'-I{DM / "menu"}',
        f'-I{DM / "third_party/vulkan-headers/include"}', f'-I{gen / a.game}', '-I/usr/include/SDL3', f'-I{DM / "third_party/libvpx"}', f'-I{DM / "third_party/stb_vorbis"}', f'-I{DM / "third_party/zstd"}', f'-I{DM / "android"}']
+if vela_play:
+    INC.append('-DDM_VELA_PLAY=1')
+    if os.environ.get('QNN_SDK_ROOT'):
+        INC.extend(['-isystem', str(Path(os.environ['QNN_SDK_ROOT']) / 'include/QNN')])
 if DM_LINUX: INC.insert(0, f'-I{DM / "linux/include"}')   # the Linux stand-ins for the Android headers (linux/include/android): first, and for Linux builds only -- Android keeps its own
 _sdl_from_pkg = False
 if DM_LINUX:

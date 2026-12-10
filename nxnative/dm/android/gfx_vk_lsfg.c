@@ -51,12 +51,6 @@ typedef struct {
     uint32_t padding[3];
 } lsfg_constants;
 
-typedef struct {
-    VkImage image;
-    VkDeviceMemory memory;
-    VkImageView view;
-} frame_image;
-
 static const VkImageSubresourceRange color_range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 static const VkImageSubresourceLayers color_layers = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
 static const VkImageUsageFlags work_usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
@@ -90,7 +84,15 @@ static int poll_started, saw_file;
 static void destroy_programs(void);
 static VkResult wait_queue(void);
 
-int vk_lsfg_available(void) { return atomic_load(&available); }
+int vk_lsfg_available(void) {
+#ifdef DM_VELA_PLAY
+    // Re-evaluate the display route even if the imported DLL has not changed.
+    int dm_external_active(void);
+    return atomic_load(&available) && (V.has_dtiming || !dm_external_active());
+#else
+    return atomic_load(&available);
+#endif
+}
 
 static int same_file(const struct stat *a, const struct stat *b) {
     return a->st_dev == b->st_dev && a->st_ino == b->st_ino && a->st_size == b->st_size &&
@@ -221,7 +223,11 @@ static int supported(void) {
     const VkPhysicalDeviceLimits *limits = &V.props.limits;
     const VkFormatFeatureFlags sampled = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     const VkFormatFeatureFlags storage = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
-    return V.has_dtiming && V.has_robust2 && V.has_storage_image_extended_formats &&
+#ifndef DM_VELA_PLAY
+    if (!V.has_dtiming) return 0;
+#endif
+    // The Android player can pace FIFO pairs on its internal display once the front reports a refresh period.
+    return V.has_robust2 && V.has_storage_image_extended_formats &&
            V.has_storage_image_write_without_format && limits->maxComputeWorkGroupInvocations >= 1024 &&
            limits->maxComputeWorkGroupSize[0] >= 32 && limits->maxComputeWorkGroupSize[1] >= 32 &&
            format_supports(work_format, sampled | storage | VK_FORMAT_FEATURE_BLIT_DST_BIT | VK_FORMAT_FEATURE_BLIT_SRC_BIT) &&
@@ -287,9 +293,7 @@ void vk_lsfg_destroy(void) {
         if (fg.samplers[i]) vkDestroySampler(V.dev, fg.samplers[i], NULL);
     for (unsigned i = 0; i < fg.images_used; ++i) {
         frame_image *image = &fg.images[i];
-        if (image->view) vkDestroyImageView(V.dev, image->view, NULL);
-        if (image->image) vkDestroyImage(V.dev, image->image, NULL);
-        if (image->memory) vkFreeMemory(V.dev, image->memory, NULL);
+        vk_fg_destroy_image(image);
     }
     if (fg.constants) vkDestroyBuffer(V.dev, fg.constants, NULL);
     if (fg.constant_memory) vkFreeMemory(V.dev, fg.constant_memory, NULL);
@@ -416,7 +420,14 @@ typedef struct {
     VkResult error;
 } lsfg_graph;
 
-static VkResult image_create(frame_image *image, VkExtent2D size, VkFormat format, VkImageUsageFlags usage) {
+void vk_fg_destroy_image(frame_image *image) {
+    if (image->view) vkDestroyImageView(V.dev, image->view, NULL);
+    if (image->image) vkDestroyImage(V.dev, image->image, NULL);
+    if (image->memory) vkFreeMemory(V.dev, image->memory, NULL);
+    *image = (frame_image){0};
+}
+
+VkResult vk_fg_create_image(frame_image *image, VkExtent2D size, VkFormat format, VkImageUsageFlags usage) {
     VkImageCreateInfo ci = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
         .format = format, .extent = {size.width, size.height, 1}, .mipLevels = 1, .arrayLayers = 1,
@@ -450,7 +461,7 @@ static frame_image *graph_image(lsfg_graph *graph, VkExtent2D size, VkFormat for
         return NULL;
     }
     frame_image *image = &fg.images[fg.images_used++];
-    graph->error = image_create(image, size, format, usage);
+    graph->error = vk_fg_create_image(image, size, format, usage);
     return image;
 }
 
