@@ -284,7 +284,7 @@ def stage_toolchain(appdir: Path, src: Path, debs: Path) -> int:
     count += copy_tree(debs, toolchain / 'glibc')
     _lib = toolchain / 'glibc' / 'lib'
     if not _lib.is_symlink() and not _lib.exists():
-        _lib.symlink_to('usr/lib', target_is_directory=True)   # usrmerge: glibc's own linker scripts name absolute /lib/... paths (libm.so: GROUP ( /lib/aarch64-linux-gnu/libm.so.6 ...)), and lld answers them under the sysroot
+        _lib.symlink_to(Path('usr') / 'lib', target_is_directory=True)   # usrmerge: glibc's own linker scripts name absolute /lib/... paths (libm.so: GROUP ( /lib/aarch64-linux-gnu/libm.so.6 ...)), and lld answers them under the sysroot
     extract_kwargs = {'filter': 'tar'} if hasattr(tarfile, 'tar_filter') else {}
     with tarfile.open(src / 'dotnet.pkg') as t:
         t.extractall(usr / 'dotnet', **extract_kwargs)
