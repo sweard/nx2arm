@@ -48,6 +48,9 @@ def compile_cached(cc, flags, sources, out, post=()):
     result; a cache hit comes back as a completed, successful process."""
     sources = (sources,) if isinstance(sources, (str, Path)) else tuple(str(s) for s in sources)
     flags, post = tuple(flags), tuple(post)
+    out = Path(out)
+    if os.name == 'nt' and not out.suffix:
+        out = out.with_suffix('.exe')
     cache = _cache()
     if cache is None:
         return subprocess.run([cc, *flags, *sources, *post, '-o', str(out)], capture_output=True, text=True)

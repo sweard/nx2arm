@@ -16,7 +16,7 @@ SOURCE = Path(__file__).resolve().parents[1] / 'nxnative/dm/android/gfx_vk_prese
 
 class PresentTiming(unittest.TestCase):
     def test_lsfg_internal_display_without_driver_clock(self):
-        src = (SOURCE.parent / 'gfx_vk_lsfg.c').read_text()
+        src = (SOURCE.parent / 'gfx_vk_lsfg.c').read_text(encoding='utf-8')
         code = r'''
 #include <vulkan/vulkan_core.h>
 #include <assert.h>
@@ -52,7 +52,7 @@ int main(void) {
         if not cc: self.skipTest('a C compiler is required')
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
-            c.write_text(code)
+            c.write_text(code, encoding='utf-8')
             inc = SOURCE.parent.parent / 'third_party/vulkan-headers/include'
             for flags in ([], ['-DDM_VELA_PLAY']):
                 result = compile_cached(cc, ['-std=c11', '-I', str(inc), *flags], c, exe)

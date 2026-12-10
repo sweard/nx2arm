@@ -12,7 +12,7 @@ ANDROID = Path(__file__).resolve().parents[1] / 'nxnative/dm/android'
 
 class VelaFrame(unittest.TestCase):
     def test_device_extensions_are_enabled_once(self):
-        src = (ANDROID / 'gfx_vk_core.c').read_text()
+        src = (ANDROID / 'gfx_vk_core.c').read_text(encoding='utf-8')
         code = r'''
 #include <assert.h>
 #include <stdint.h>
@@ -43,12 +43,12 @@ int main(void) {
         if not cc: self.skipTest('a C compiler is required')
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
-            c.write_text(code)
+            c.write_text(code, encoding='utf-8')
             subprocess.run([cc, '-std=c11', str(c), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
     def test_midpoint_can_precede_acquire_and_is_discarded_on_resize(self):
-        src = (ANDROID / 'gfx_vk_present.c').read_text()
+        src = (ANDROID / 'gfx_vk_present.c').read_text(encoding='utf-8')
         code = r'''
 #include <assert.h>
 #include "framegen.h"
@@ -89,14 +89,14 @@ int main(void) {
 '''
         with tempfile.TemporaryDirectory() as directory:
             c = Path(directory) / 'acquire.c'
-            c.write_text(code)
+            c.write_text(code, encoding='utf-8')
             cc = shutil.which('cc') or shutil.which('clang')
             if not cc: self.skipTest('a C compiler is required')
             subprocess.run([cc, '-std=gnu11', '-I', str(ANDROID), str(c), '-o', str(c.with_suffix(''))], check=True)
             subprocess.run([str(c.with_suffix(''))], check=True)
 
     def test_source_format_crop_and_history(self):
-        src = (ANDROID / 'vela_framegen.c').read_text()
+        src = (ANDROID / 'vela_framegen.c').read_text(encoding='utf-8')
         code = r'''
 #include <assert.h>
 #include "framegen.h"
@@ -162,7 +162,7 @@ int main(void) {
         with tempfile.TemporaryDirectory() as directory:
             c = Path(directory) / 'check.c'
             out = c.with_suffix('')
-            c.write_text(code)
+            c.write_text(code, encoding='utf-8')
             cc = shutil.which('cc') or shutil.which('clang')
             if not cc: self.skipTest('a C compiler is required')
             subprocess.run([cc, '-std=gnu11', '-I', str(ANDROID), str(c), '-o', str(out)], check=True)
