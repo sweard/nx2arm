@@ -5,6 +5,9 @@
 
 Result swkbd_show(void *out, const void *arg, int (*input)(const char *, const char *, const char *, const char *, int, char *, int));
 int front_text_input(const char *t, const char *s, const char *g, const char *i, int m, char *o, int c) { (void)t; (void)s; (void)g; (void)i; (void)m; (void)o; (void)c; return -1; }
+static unsigned g_haptics_susp_reason; static int g_haptics_susp_count;
+double dm_log_elapsed(void) { return 0.0; }
+void dm_haptics_suspend(unsigned reason, int suspended) { g_haptics_susp_reason = reason; g_haptics_susp_count += suspended ? 1 : -1; }
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("  ✗ "); printf(__VA_ARGS__); printf("\n"); } } while (0)

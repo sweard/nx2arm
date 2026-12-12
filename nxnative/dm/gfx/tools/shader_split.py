@@ -241,6 +241,8 @@ def bnsh_shaders(d, base, label):
             if not sc: continue
             pctl, pcode, ncode, nctl = struct.unpack_from('<QQII', d, base + sc + 8)
             ctl, code = d[base + pctl:base + pctl + nctl], d[base + pcode:base + pcode + ncode]
+            if not ctl and not code: continue
+            if ".nxonwin32." in label and ctl[:4] != CTL_MAGIC: continue
             why = check(label, st, ctl, code)
             if why: red(f'{label} BNSH @{base:#x} variation {v} {st}: {why}')
             out.append((f'{label}#BNSH@{base:#x}#var{v}', st, ctl, code))
