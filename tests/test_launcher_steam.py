@@ -107,7 +107,8 @@ class DesktopEntry(unittest.TestCase):
             script.write_text('#!/bin/sh\n', encoding='utf-8')
             text = self.entry_text(root, script)
             self.assertIn('Name=Mario', text)
-            self.assertIn(f'Exec={script}', text)
+            exec_value = next(line[5:] for line in text.splitlines() if line.startswith('Exec='))
+            self.assertEqual(shlex.split(exec_value), [str(script)])
             self.assertIn('Type=Application', text)
 
     def test_a_library_path_with_spaces_makes_a_working_exec(self):

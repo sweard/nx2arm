@@ -34,6 +34,7 @@ class EdgeConfigTest(unittest.TestCase):
                         GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t',
                         GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
         self.git('init', '-q')
+        self.git('config', 'core.autocrlf', 'false')
 
     def git(self, *args, date=None):
         env = dict(self.env)
@@ -47,7 +48,7 @@ class EdgeConfigTest(unittest.TestCase):
     def write(self, rel, text, mode=None):
         p = self.repo / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+        p.write_bytes(text.encode())
         if mode:
             p.chmod(mode)
 
@@ -99,14 +100,15 @@ class EdgeConfigTest(unittest.TestCase):
 
     def test_the_overlay_carries_exactly_what_the_tool_tree_holds(self):
         out, man = self.generate()
-        carried = {str(p.relative_to(out / 'overlay')) for p in (out / 'overlay').rglob('*') if p.is_file()}
+        carried = {p.relative_to(out / 'overlay').as_posix() for p in (out / 'overlay').rglob('*') if p.is_file()}
         self.assertEqual(carried, {'porter/pipeline.py', 'nxnative/dm/android/gfx.c',
                                    'nxnative/dm/gfx/tools/ue3.py', 'nxnative/dm/run.sh'})
         # the overlay holds the edge content, byte for byte
         self.assertEqual((out / 'overlay/nxnative/dm/android/gfx.c').read_text(), 'int gfx; // v2\n')
         self.assertEqual((out / 'overlay/nxnative/dm/gfx/tools/ue3.py').read_text(), '# ue3\n')
         # the executable mode travels
-        self.assertTrue((out / 'overlay/nxnative/dm/run.sh').stat().st_mode & stat.S_IXUSR)
+        if os.name == 'posix':
+            self.assertTrue((out / 'overlay/nxnative/dm/run.sh').stat().st_mode & stat.S_IXUSR)
 
     def test_base_plus_overlay_rebuilds_the_edge_tree(self):
         """The generator's own contract, asserted from the outside: over the carried paths, every file
@@ -159,7 +161,7 @@ class EdgeConfigTest(unittest.TestCase):
                           ('nxnative/dm/run.sh', '#!/bin/sh\n')):
             f = tool / rel
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(body)
+            f.write_bytes(body.encode())
         self.assertEqual(config_store.drift(out, tool), [])
         # an "APK update" touching an overlaid file drifts, exactly as the app will read it
         (tool / 'nxnative/dm/android/gfx.c').write_text('int gfx; // upstream moved\n')

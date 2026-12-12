@@ -161,6 +161,8 @@ def _unpack(package: Path, dest: Path) -> Package:
             if entries > MAX_ENTRIES:
                 raise Refused('too many entries')
             name = info.filename
+            if info.orig_filename != name:
+                raise Refused('bad path', info.orig_filename)
             if not name or name.startswith('/') or '\\' in name or ':' in name:
                 raise Refused('bad path', name)
             if '..' in name.split('/'):

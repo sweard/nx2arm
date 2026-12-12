@@ -27,6 +27,7 @@ def compile_harness(tmp: Path) -> str | None:
     return None
 
 
+@unittest.skipUnless(os.name == 'posix', 'the Android settings store uses pthreads, getline and POSIX rename')
 class MenuSettingsStorage(unittest.TestCase):
     """menu/dm_settings_store.c: safe whole-file rewrite semantics."""
 

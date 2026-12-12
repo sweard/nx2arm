@@ -101,6 +101,7 @@ class Scan(unittest.TestCase):
             (Path(root) / 'Mario-data.partial' / 'shaders.dmsv').write_bytes(b'')
             self.assertEqual(library.scan(Path(root)), [])
 
+    @unittest.skipUnless(os.name == 'posix', 'the fallback scan distinguishes POSIX execute bits')
     def test_the_entries_the_launcher_writes_are_not_the_game(self):
         """Neither run.sh nor run-gamescope.sh is the game's executable: a pack whose manifest
         does not name one must not mistake an entry script for the host."""

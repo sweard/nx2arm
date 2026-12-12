@@ -87,6 +87,7 @@ class SecondInstance(unittest.TestCase):
         settings.CONFIG_DIR = Path(self.folder.name) / 'nx2a'
         self.addCleanup(lambda: setattr(settings, 'CONFIG_DIR', self.original))
 
+    @unittest.skipUnless(os.name == 'posix', 'the Linux launcher uses fcntl.flock')
     def test_a_second_instance_is_refused(self):
         from launcher.__main__ import single_instance
         self.assertTrue(single_instance())

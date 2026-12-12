@@ -1160,7 +1160,7 @@ class Window(unittest.TestCase):
         ended = []
         self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data'),
                                                    on_done=lambda status, msg: ended.append((status, msg))))
-        self.assertEqual(started[0][:3], ['rebuild-runtime', '/lib/Game-data', '--progress'])
+        self.assertEqual(started[0][:3], ['rebuild-runtime', str(Path('/lib/Game-data')), '--progress'])
         page.result = {'data': '/lib/Game-data'}
         page.finish(0)
         self.assertEqual(ended, [('done', page.words['rebuild_done'])])

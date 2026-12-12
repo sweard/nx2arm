@@ -377,11 +377,13 @@ class TheToolchainBundle(unittest.TestCase):
                      usr / 'toolchain/glibc/usr/lib/aarch64-linux-gnu/libvulkan.so',
                      usr / 'toolchain/glibc/usr/include/SDL3/SDL.h',
                      usr / 'toolchain/glibc/usr/lib/aarch64-linux-gnu/libSDL3.so',
-                     usr / 'toolchain/glibc/lib',   # the usrmerge symlink
                      usr / 'dotnet/dotnet',
                      usr / 'cs-tools/nx_extract/nx_extract',
                      usr / 'cs-tools/dmsh_xlate/dmsh_xlate.dll'):
             self.assertTrue(want.exists(), f'{want} missing')
+        lib = usr / 'toolchain/glibc/lib'
+        self.assertEqual(lib.readlink(), Path('usr/lib'))
+        self.assertTrue(lib.samefile(lib.parent / 'usr/lib'))
         self.assertFalse((usr / 'toolchain/ndk').exists(), 'the bionic NDK does not travel')
 
     def test_real_staging_smoke(self):
@@ -436,6 +438,7 @@ class TheToolchainBundle(unittest.TestCase):
         self.assertIn('export PATH="$HERE/usr/toolchain/clang/bin:$HERE/usr/toolchain/bin:$PATH"', apprun)
         self.assertIn('export PATH="$HERE/usr/dotnet:$PATH"', apprun)
 
+    @unittest.skipUnless(os.name == 'posix', 'the AppImage layout requires the POSIX execute bit on AppRun')
     def test_minimal_thin_layout_passes_without_toolchain(self):
         """--with-toolchain is opt-in: a complete thin layout (no toolchain bundle)
         passes the layout check, and only the bundled-piece check refuses it."""
