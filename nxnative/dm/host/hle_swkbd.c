@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <unistd.h>
 #include "front.h"
+#include "hle_haptics.h"
 
 enum { ARG_HEADER = 0x24, ARG_SUB = 0xa6, ARG_GUIDE = 0x1a8, ARG_MAXLEN = 0x3ac, ARG_MINLEN = 0x3b0, ARG_UTF8 = 0x3bd,
        ARG_INIT_OFF = 0x3c0, ARG_INIT_LEN = 0x3c4, ARG_WORKBUF = 0x4d0,
@@ -80,7 +81,15 @@ Result swkbd_show(void *out, const void *arg_, swkbd_input_fn input) {
     if (script && hold > 0) usleep((useconds_t)hold * 1000);
     int32_t minlen; memcpy(&minlen, arg + ARG_MINLEN, sizeof minlen);
     g_swkbd_min_chars = minlen > 0 ? minlen : 0;
-    int r = script ? (snprintf(text, sizeof text, "%s", script), 1) : input(title, sub, guide, init, maxlen > 0 ? maxlen : 0, text, sizeof text);
+    int r;
+    if (script) {
+        snprintf(text, sizeof text, "%s", script);
+        r = 1;
+    } else {
+        dm_haptics_suspend(DM_HAPTICS_INTERRUPTED, 1);
+        r = input(title, sub, guide, init, maxlen > 0 ? maxlen : 0, text, sizeof text);
+        dm_haptics_suspend(DM_HAPTICS_INTERRUPTED, 0);
+    }
     // DM_SWKBD_SETTLE_MS=<ms> (profile): the game runs this long between the keyboard closing and the result reaching it. On hardware the applet takes seconds and the game keeps
     // running; the host's input box holds the game (front_android.c hold_sync) and DM_KBD answers at once, so the game saw the result with no time gone by. Romancing SaGa 2: Revenge of
     // the Seven then never showed its "Is this name okay?" confirmation and the naming page took no more input (1000 ms tested, 0 fails)
@@ -179,7 +188,7 @@ HLE_FORCE("_ZN2nn5swkbd14InlineKeyboard4CalcEv", "inline keyboard per-frame upda
     if (enter) {   // as swkbd_show: DM_KBD answers without a box; the guest clock stands still while the box is up
         const char *script = getenv("DM_KBD");
         if (script) { snprintf(text, sizeof text, "%s", script); r = 1; }
-        else { guest_clock_freeze_for(2, 1); r = front_text_input("", "", "", "", max, text, sizeof text); guest_clock_freeze_for(2, 0); }
+        else { guest_clock_freeze_for(2, 1); dm_haptics_suspend(DM_HAPTICS_INTERRUPTED, 1); r = front_text_input("", "", "", "", max, text, sizeof text); dm_haptics_suspend(DM_HAPTICS_INTERRUPTED, 0); guest_clock_freeze_for(2, 0); }
     }
     LOG("swkbd: inline keyboard %p → %s%s%s", kb, r > 0 ? "OK '" : enter ? "cancel" : "no enter callback, cancel", r > 0 ? text : "", r > 0 ? "'" : "");
     pthread_mutex_lock(&g_ikb_mu); if (g_ikb[i].kb == kb) g_ikb[i].state = 1; pthread_mutex_unlock(&g_ikb_mu);   // the keyboard closes once the text is decided or cancelled
