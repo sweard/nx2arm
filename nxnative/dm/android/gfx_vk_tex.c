@@ -211,6 +211,12 @@ static VkFormat srgb_twin(VkFormat f) {
     default: return VK_FORMAT_UNDEFINED;
     }
 }
+VkFormat vk_window_capture_format(VkFormat backing, VkFormat window) {
+    // Both real-frame paths (blit and SGSR) read the backing image. Reinterpreting its
+    // sRGB/UNORM twin just for RIFE made adjacent frames alternate between 129 and 55.
+    // Keep the window's interpretation when it specifies a different pixel layout.
+    return window != VK_FORMAT_UNDEFINED && window == srgb_twin(backing) ? backing : window;
+}
 // the uint (sint) format of a texel size, for a storage view that reads or writes the raw bits of a float or unorm texture (gfx_vk_exec.c tex_desc_for). VK_FORMAT_UNDEFINED
 // when the size has none, or the device cannot store into that format
 VkFormat vk_int_fmt(uint32_t bytes, int sint) {

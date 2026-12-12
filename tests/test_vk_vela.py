@@ -107,7 +107,8 @@ typedef int VkImage, VkImageView, VkFormat, VkResult, VkCommandBuffer, VkFence;
 typedef struct { int x,y,z; } VkOffset3D;
 typedef struct { unsigned width,height; } VkExtent2D;
 enum { VK_FORMAT_UNDEFINED, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_B8G8R8A8_UNORM,
-       VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_A2R10G10B10_UNORM_PACK32 };
+       VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+       VK_FORMAT_A8B8G8R8_UNORM_PACK32, VK_FORMAT_A8B8G8R8_SRGB_PACK32 };
 enum { VK_IMAGE_LAYOUT_GENERAL=1, VK_IMAGE_ASPECT_COLOR_BIT=1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT=1 };
 typedef struct { VkImage img; VkFormat fmt; int layout,samples,layers,d,aspect,usage; unsigned w,h; } vkimg_t;
 #define VKLOG(...) ((void)0)
@@ -136,7 +137,8 @@ static int infer(int id,const vela_fg_input *in,VkFormat fmt,VkResult (*submissi
 static __typeof__(&infer) interpolate_model=infer;
 static int open_bridge(void) { assert(0); return 0; }
 static int output_size(VkExtent2D extent) { (void)extent;return 1; }
-''' + csrc.between(src, 'void vk_vela_forget(', 'static int unpack(') + src[src.index('static int color32('):] + r'''
+''' + csrc.between(src, 'void vk_vela_forget(', 'static int unpack(') + src[src.index('static int color32('):] + csrc.between(
+            (ANDROID / 'gfx_vk_tex.c').read_text(encoding='utf-8'), 'static VkFormat srgb_twin(', '// the uint (sint)') + r'''
 int main(void) {
     vkimg_t im={3,VK_FORMAT_A2B10G10R10_UNORM_PACK32,1,1,1,1,1,1,128,64};
     VkOffset3D crop[2]={{1,55,0},{91,5,1}};
@@ -157,6 +159,21 @@ int main(void) {
     im.usage=1; fail=1;
     assert(!vk_vela_frame(mode,&im,im.fmt,crop,9,1,&image,&view) && available==(1<<FG_RIFE_ULTRA_FAST) && !history_ticket);
     assert(power_off_calls == 1);
+
+    assert(vk_window_capture_format(im.fmt,VK_FORMAT_R8G8B8A8_UNORM)==VK_FORMAT_R8G8B8A8_UNORM);
+    assert(vk_window_capture_format(im.fmt,VK_FORMAT_UNDEFINED)==VK_FORMAT_UNDEFINED);
+    const VkFormat windows[]={VK_FORMAT_R8G8B8A8_SRGB,VK_FORMAT_B8G8R8A8_UNORM};
+    const VkFormat backing[]={VK_FORMAT_R8G8B8A8_UNORM,VK_FORMAT_B8G8R8A8_SRGB};
+    available=(1<<FG_RIFE_ULTRA_FAST)|(1<<FG_RIFE_QUALITY);
+    fail=0; expected=VK_FORMAT_UNDEFINED;
+    for (int i=0;i<2;i++) {
+        mode=i ? FG_RIFE_QUALITY : FG_RIFE_ULTRA_FAST;
+        im.fmt=backing[i];
+        VkFormat capture=vk_window_capture_format(im.fmt,windows[i]);
+        assert(capture==im.fmt);
+        assert(vk_vela_frame(mode,&im,capture,crop,10+2*i,1,&image,&view) && !pair);
+        assert(vk_vela_frame(mode,&im,capture,crop,11+2*i,1,&image,&view) && pair);
+    }
 }
 '''
         with tempfile.TemporaryDirectory() as directory:

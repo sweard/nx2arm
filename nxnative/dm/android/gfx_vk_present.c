@@ -34,7 +34,7 @@ __attribute__((weak)) int dm_external_active(void) { return 0; }
 __attribute__((weak)) int dm_overlay_dpi(void) { return 0; }
 static uint64_t g_presents;
 static int present_backend;        // held stable across the midpoint and real frame
-static VkFormat window_format;     // present queue entry's original NVN window interpretation
+static VkFormat window_format;     // present queue entry's NVN capture format (undefined for GL imports)
 static void framegen_forget(void) {
     vk_lsfg_forget();
     vk_vela_forget();
@@ -2466,7 +2466,7 @@ uint64_t mtl_present(const tex_t *t, double period, const int crop[4]) {
         if (vcrop[2] > 0 && vcrop[3] > 0 && vcrop[0] + vcrop[2] <= (int)im->w && vcrop[1] + vcrop[3] <= (int)im->h) crop = vcrop;
     }
     const vkfmt_t *fmt = vk_fmt(t->d.format);
-    return present_enqueue(im, fmt ? fmt->vk : VK_FORMAT_UNDEFINED, crop, n, period, ready_ns);
+    return present_enqueue(im, fmt ? vk_window_capture_format(im->fmt, fmt->vk) : VK_FORMAT_UNDEFINED, crop, n, period, ready_ns);
 }
 // OpenGL ES games (gl_android.c): their frames are AHardwareBuffers the device's GL driver drew, imported as images and shown as an NVN window texture is
 vkimg_t *vk_image_from_ahb(AHardwareBuffer *ahb, uint32_t w, uint32_t h) {
