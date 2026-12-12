@@ -38,7 +38,9 @@ def dynsyms(img):
     return out
 
 def imports(exefs, mod='main'): return {s for s, defined, _ in dynsyms(load(os.path.join(exefs, mod))) if not defined}
-def exports(exefs, mod='sdk'): return {s for s, defined, bind in dynsyms(load(os.path.join(exefs, mod))) if defined and bind in (1, 2)}
+def exports(exefs, mod='sdk'):
+    p = os.path.join(exefs, mod)
+    return {s for s, defined, bind in dynsyms(load(p)) if defined and bind in (1, 2)} if os.path.exists(p) else set()
 
 def area(s):
     m = re.match(r'_ZN(?:K)?2nn(\d+)(\w+)', s)
