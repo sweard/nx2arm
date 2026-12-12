@@ -766,7 +766,7 @@ class PhonePort(pipeline.Port):
         uld = self.g.get('ue_legacy_decode', '')
         if uld not in ('', 'device'): raise BuildError(f'{self.g.id}: ue_legacy_decode must be device or absent: {uld}')
         self.uel_why = src['ue_legacy'][1] if src['ue_legacy'][0] and uld == 'device' else ''
-        uel_cached = self.uel_why and all(self.uel_stamp_ok(v) for v in self.versions)
+        uel_cached = self.uel_why and all(self.uel_stamp_ok(rom, dst) for _, rom, dst in self.uel_roots())
         # Already decoded UE archives need no device: rebuilding an APK's keyboard or host must also work after the player disconnects adb.
         ue_cached = self.ue_why and all((self.dirs[v] / 'ue_shaders/stamp').is_file() and
                                       (self.dirs[v] / 'ue_shaders/stamp').read_text() == nsp.ue_stamp(self.dirs[v]) for v in self.versions)
